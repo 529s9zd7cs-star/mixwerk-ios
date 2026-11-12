@@ -1,0 +1,56 @@
+name: iPhone-App bauen (.ipa zum Sideloaden)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Abhängigkeiten
+        run: npm install
+
+      - name: App-Icon erzeugen
+        run: |
+          python3 -m pip install --quiet pillow || python3 -m pip install --quiet --break-system-packages pillow
+          python3 scripts/make_icons.py
+
+      - name: iOS-Projekt erzeugen
+        run: |
+          npx cap add ios
+          npx capacitor-assets generate --ios --iconBackgroundColor '#0a0a0e' --splashBackgroundColor '#0a0a0e' || echo "Icons: Standard bleibt"
+          npx cap sync ios
+
+      - name: Info.plist – Musik im Hintergrund, AirPlay, deutscher Name
+        run: |
+          PLIST=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" $PLIST || true
+          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string audio" $PLIST || true
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName MIXWERK" $PLIST || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string MIXWERK" $PLIST
+          /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" $PLIST || true
+          /usr/libexec/PlistBuddy -c "Add :UIFileSharingEnabled bool true" $PLIST || true
+          /usr/libexec/PlistBuddy -c "Add :LSSupportsOpeningDocumentsInPlace bool true" $PLIST || true
+
+      - name: Bauen (unsigniert – Sideloadly signiert mit deiner Apple-ID)
+        run: |
+          cd ios/App
+          if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
+          xcodebuild $TARGET -scheme App -configuration Release -sdk iphoneos \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qr ../../MIXWERK.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MIXWERK-ipa
+          path: MIXWERK.ipa
+          retention-days: 30
