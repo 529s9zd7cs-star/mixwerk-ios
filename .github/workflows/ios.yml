@@ -1,0 +1,55 @@
+name: Öffi Planer iPhone-App bauen
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, oeffi-planer]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode-Projekt erzeugen
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Bauen (unsigniert, Sideloadly signiert mit deiner Apple-ID)
+        run: |
+          set -o pipefail
+          xcodebuild -project OeffiPlaner.xcodeproj -scheme OeffiPlaner -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" -quiet build
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/OeffiPlaner.app Payload/
+          zip -qry OeffiPlaner.ipa Payload
+          plutil -p Payload/OeffiPlaner.app/Info.plist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OeffiPlaner-ipa
+          path: OeffiPlaner.ipa
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Probelauf im Simulator
+        run: |
+          xcodebuild -project OeffiPlaner.xcodeproj -scheme OeffiPlaner -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath sim \
+            CODE_SIGNING_ALLOWED=NO -quiet build
+          bash test/probelauf.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Probelauf
+          path: probelauf
+          if-no-files-found: ignore
+          retention-days: 14

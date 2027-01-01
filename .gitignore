@@ -1,0 +1,7 @@
+OeffiPlaner.xcodeproj
+build
+sim
+Payload
+*.ipa
+probelauf
+App/Info.plist
