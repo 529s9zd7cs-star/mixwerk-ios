@@ -46,6 +46,14 @@ jobs:
             CODE_SIGNING_ALLOWED=NO -quiet build
           bash test/probelauf.sh
 
+      - name: Bilder verkleinert ins Protokoll
+        if: always()
+        run: |
+          for f in probelauf/*.png; do
+            sips -s format jpeg -s formatOptions 45 --resampleWidth 330 "$f" --out klein.jpg >/dev/null
+            echo "BILD $(basename "$f")"; base64 -b 120 -i klein.jpg; echo "BILDENDE"
+          done
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
